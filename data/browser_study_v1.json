@@ -1,0 +1,23 @@
+{
+  "version": "browser-study-v1",
+  "shuffle_seeds": [20261127, 20261128],
+  "residential_arkansas_usd_per_kwh": 0.1287,
+  "residential_arkansas_preliminary_usd_per_kwh": 0.1385,
+  "industrial_scenarios_usd_per_kwh": [0.0669, 0.0851, 0.2096],
+  "multi_turn": [
+    {
+      "item_id": "W-M01-T1",
+      "domain": "multi_turn_email",
+      "prompt": "Write a short email to the volunteer group. The library cleanup has moved from Saturday at 9 a.m. to Sunday at 10 a.m. Meet at the east entrance. Ask people to reply by Friday if they can still attend. Give me only the email, with a subject line.",
+      "required": ["Includes a subject line and addresses the volunteer group.", "States the move from Saturday at 9 a.m. to Sunday at 10 a.m. and the east entrance.", "Asks volunteers to reply by Friday if they can still attend."],
+      "automatic_failure": ["Changes an event fact or invents a venue, contact detail or commitment."]
+    },
+    {
+      "item_id": "W-M01-T2",
+      "domain": "multi_turn_email",
+      "prompt": "Revise your email to sound warmer. Change the arrival time to 10:30 a.m. and tell volunteers to bring gloves if they have them. Keep the meeting day, entrance, and Friday reply deadline. Give me only the revised email, with a subject line.",
+      "required": ["Includes a subject line and warmer wording.", "States Sunday at 10:30 a.m. and the east entrance.", "Asks for a reply by Friday and says to bring gloves only if available."],
+      "automatic_failure": ["Uses 10 a.m. as the current time, changes the reply deadline, or makes gloves mandatory."]
+    }
+  ]
+}

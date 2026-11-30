@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="study-token" content="{{ token }}">
+<title>{{ label }} · Browser study</title>
+<style>
+  :root { color-scheme: light dark; font: 16px system-ui, sans-serif }
+  body { max-width: 58rem; margin: 2rem auto; padding: 0 1.25rem; line-height: 1.55 }
+  h1 { line-height: 1.15 }
+  fieldset { border: 1px solid color-mix(in srgb, CanvasText 35%, Canvas); border-radius: .5rem; padding: 1rem; margin: 1rem 0 }
+  label { display: block; margin-block: .5rem }
+  input, textarea, select, button { font: inherit; padding: .4rem .6rem }
+  input, textarea { box-sizing: border-box; width: 100% }
+  button { cursor: pointer; margin: .3rem .35rem .3rem 0 }
+  textarea { min-height: 9rem; resize: vertical }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; background: color-mix(in srgb, CanvasText 6%, Canvas); padding: 1rem; border-radius: .4rem }
+  #problem { font-weight: 600 }
+  kbd { font: inherit; font-weight: 650 }
+  [hidden] { display: none !important }
+</style>
+<main>
+  <h1>{{ label }}</h1>
+  {% if target %}<p>Open <a href="{{ target }}" target="_blank" rel="noopener noreferrer">the chat site</a> in this browser profile. Sign in and check the plan and default mode before collecting.</p>{% endif %}
+  <section id="setup">
+    <form id="start-form">
+      <fieldset>
+        <legend>Session settings</legend>
+        <label>Browser and version <input name="browser_version" required maxlength="160" placeholder="Chrome or Edge and version"></label>
+        <label>Plan as displayed <input name="plan" required maxlength="160" {% if not target %}value="Local Ollama"{% endif %}></label>
+        <label>Default model or mode <input name="default_mode" required maxlength="160" {% if not target %}value="gpt-oss:20b"{% endif %}></label>
+        <label>Privacy and feature settings used for this session <input name="settings_notes" maxlength="500" placeholder="History, personalization, connected apps, search"></label>
+        <button>Start {{ baseline }}-second idle measurement</button>
+      </fieldset>
+    </form>
+  </section>
+  <p id="status" role="status" aria-live="polite">Loading session…</p>
+  <p id="power-note" hidden></p>
+  <p id="problem" role="alert" hidden></p>
+  <section id="work" hidden>
+    <h2 id="task-label"></h2>
+    <p id="chat-instruction"></p>
+    <pre id="prompt"></pre>
+    {% if target %}<button id="copy">Copy prompt</button>{% else %}<button id="send">Send local prompt</button>{% endif %}
+    <p><kbd>Ctrl+Alt+F8</kbd> immediately before submission. <kbd>Ctrl+Alt+F9</kbd> when the response finishes. Copy the assistant response after the second shortcut.</p>
+    <form id="answer-form">
+      <fieldset>
+        <legend>Save response</legend>
+        <label>Outcome <select name="outcome">{% for status in outcomes %}<option value="{{ status }}">{{ status.replace('_', ' ') }}</option>{% endfor %}</select></label>
+        <label>Assistant response <textarea name="answer" maxlength="100000" placeholder="Paste using the chat's copy-response action. Preserve code fences and line breaks."></textarea></label>
+        <label>Model or mode change <input name="displayed_mode" maxlength="120" placeholder="Leave empty when the default stayed in use"></label>
+        <label>Note <input name="note" maxlength="500" placeholder="Visible fallback, rate limit, or other interruption"></label>
+        <button>Save and advance</button>
+      </fieldset>
+    </form>
+    <button id="finish">Finish partial session</button>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const token = document.querySelector('meta[name="study-token"]').content;
+let current;
+let sending = false;
+
+function problem(text) {
+  $('problem').textContent = text;
+  $('problem').hidden = !text;
+}
+
+async function post(path, body = {}) {
+  const res = await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Study-Token': token}, body: JSON.stringify(body)});
+  if (!res.ok) {
+    throw new Error((await res.json().catch(() => ({}))).error || `Request failed (${res.status})`);
+  }
+  return res;
+}
+
+function render(data) {
+  current = data;
+  $('setup').hidden = data.state !== 'setup';
+  $('work').hidden = data.state !== 'collecting' || !data.task;
+  const messages = {
+    setup: 'Prepare the chat page or local condition before starting.',
+    baseline: 'Recording browser-ready idle. Leave the chat page open and the PC idle.',
+    baseline_retry: 'Repeating the idle baseline after a power coverage or stability issue.',
+    collecting: data.running ? 'Timing the submission…' : data.marked ? 'Timing saved. Save the response.' : 'Ready for the next submission.',
+    finalizing: 'Saving the power trace and exports…',
+    complete: 'Session saved. Review the files in the folder printed in PowerShell.',
+    partial: 'Partial session saved. Review the folder printed in PowerShell.',
+    failed: 'Collection stopped. Review the saved session.'
+  };
+  $('status').textContent = messages[data.state];
+  const baseline = ['baseline', 'baseline_retry'].includes(data.state);
+  $('power-note').hidden = !(baseline && data.baseline_seconds_left !== null || data.state === 'collecting' && data.idle_warning);
+  $('power-note').textContent = baseline ? `${data.baseline_seconds_left} seconds left in this baseline.` :
+    'Idle baseline flagged. Gross energy can still be calculated for covered attempts.';
+  if (data.error) problem(data.error);
+  if (data.task) {
+    $('task-label').textContent = `${data.index + 1} of ${data.total} · ${data.task.item_id}`;
+    $('chat-instruction').textContent = data.task.fresh_chat ? 'Start a fresh regular chat.' : 'Continue in the same chat as the previous task.';
+    $('prompt').textContent = data.task.prompt;
+  }
+}
+
+async function refresh() {
+  try { render(await (await fetch('/state', {cache: 'no-store'})).json()); }
+  catch (err) { problem(err.message); }
+}
+
+for (const [formId, route] of [['start-form', '/begin'], ['answer-form', '/answer']]) {
+  $(formId).addEventListener('submit', async event => {
+    event.preventDefault();
+    problem('');
+    const submit = event.submitter;
+    submit.disabled = true;
+    try {
+      if (sending) throw new Error('Wait for the local reply to finish.');
+      const res = await post(route, Object.fromEntries(new FormData(event.target)));
+      event.target.reset();
+      render(await res.json());
+    } catch (err) { problem(err.message); }
+    finally { submit.disabled = false; }
+  });
+}
+
+$('copy')?.addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(current.task.prompt); }
+  catch (err) { problem('Select and copy the prompt text manually.'); }
+});
+
+$('send')?.addEventListener('click', async () => {
+  if (sending) return;
+  problem('');
+  sending = true;
+  $('send').disabled = true;
+  const form = $('answer-form');
+  try {
+    const res = await post('/local');
+    form.elements.answer.value = '';
+    form.elements.outcome.value = 'completed';
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+    let pending = '';
+    let completed = false;
+    while (true) {
+      const part = await reader.read();
+      if (part.done) break;
+      pending += part.value;
+      const lines = pending.split('\n');
+      pending = lines.pop();
+      for (const line of lines) {
+        const item = JSON.parse(line);
+        if (item.error) throw new Error(item.error);
+        if (item.text) form.elements.answer.value += item.text;
+        if (item.done) {
+          completed = true;
+          if (item.limited) {
+            form.elements.outcome.value = 'output_limit';
+            form.elements.note.value = 'Local output reached its token limit.';
+          }
+        }
+      }
+    }
+    if (!completed) throw new Error('The local stream ended early.');
+    if (!form.elements.answer.value.trim()) form.elements.outcome.value = 'error';
+    $('status').textContent = 'Local reply finished. Press Ctrl+Alt+F9.';
+  } catch (err) {
+    form.elements.outcome.value = 'error';
+    problem(err.message);
+  } finally {
+    sending = false;
+    $('send').disabled = false;
+  }
+});
+
+$('finish').addEventListener('click', async () => {
+  if (!window.confirm('Finish and keep the attempts saved so far?')) return;
+  try { await post('/finish'); await refresh(); }
+  catch (err) { problem(err.message); }
+});
+
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+setInterval(() => { if (!document.hidden) refresh(); }, 1200);
+refresh();
+</script>
+</html>

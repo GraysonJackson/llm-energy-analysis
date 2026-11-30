@@ -36,7 +36,7 @@ $principals = [Security.Principal.WindowsPrincipal]::new([Security.Principal.Win
 '''
 
 INSTALL = r'''
-$programs = @(ConvertFrom-Json $env:LLM_OFFLINE_PROGRAMS)
+$programs = [string[]](ConvertFrom-Json $env:LLM_OFFLINE_PROGRAMS)
 $ranges = $env:LLM_OFFLINE_RANGES.Split(',')
 $group = $env:LLM_OFFLINE_GROUP
 for ($i = 0; $i -lt $programs.Count; $i++) {
@@ -48,7 +48,7 @@ for ($i = 0; $i -lt $programs.Count; $i++) {
 
 ACTIVE = r'''
 $group = $env:LLM_OFFLINE_GROUP
-$names = @(ConvertFrom-Json $env:LLM_OFFLINE_PROGRAMS)
+$names = [string[]](ConvertFrom-Json $env:LLM_OFFLINE_PROGRAMS)
 $profile = @(Get-NetFirewallProfile -PolicyStore ActiveStore)
 $rules = @(Get-NetFirewallRule -PolicyStore ActiveStore -Group $group -ErrorAction SilentlyContinue)
 $record = @(foreach ($rule in $rules) {

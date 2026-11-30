@@ -118,7 +118,7 @@ The direct and refactor review packets hide the model labels. When you finish ed
 .\.venv\Scripts\python.exe src/run_benchmark_day.py --refresh runs/benchmark_day_<run-id>
 ```
 
-The report covers task quality, latency, and workstation electricity. Provider retention controls, actual billing and credits, cloud-server energy evidence, and the proposed training experiments remain separate study work.
+The report covers task quality, latency, and workstation electricity. The follow-up below adds training feasibility. Account retention controls, actual billing and credits, and cloud-server energy evidence still require separate verification.
 
 ### Targeted follow-ups
 
@@ -155,6 +155,81 @@ The repeat panel fixes two direct tasks per category and includes the eight rece
 ```powershell
 .\.venv\Scripts\python.exe src/run_benchmark_day.py --plan --repeat-panel
 ```
+
+## Run the remaining workstation checks
+
+From the repository root, keep Ollama, the Shelly and Docker Desktop available. Unload any active Ollama models, keep the PC awake, and leave several hours available. Docker is needed for the isolated agent tasks. If its check fails, the command records why and continues with direct tasks and receipts.
+
+```powershell
+.\.venv\Scripts\python.exe src/run_research_followup.py --execute
+```
+
+The run captures unloaded idle before and after the campaign. It measures cold Ollama loads and warm receipt batches at 4,096 and 8,192 context tokens and repeats the frozen direct, receipt and v3 agent tasks in two separate local passes. It sends the same 14 direct tasks and eight receipts to each cloud provider under the existing $5 OpenAI and $10 Gemini cumulative limits. The reservation ceiling for this panel is about $0.82 per provider before credits. Training uses the separate `.venv-train` environment, a pinned public 135M base model, and synthetic train, validation and held-out fixtures. It runs four LoRA adapters and one tiny from-scratch model, records phase-level wall power where the meter can resolve it, and verifies checkpoint reloads. On a fresh Windows checkout, the command can download the CUDA wheel and base model.
+
+Open `followup_report.md` in the printed `runs/research_followup_*/` folder. It links child reports and logs, identifies flagged stages, and compares gross and idle-adjusted local batch energy across matching task packets, model revisions and measurement settings. The original direct and receipt campaign and the separately recorded v3 agent campaign supply the first local observations. Review incomplete runs and pending blind grades before reporting quality. Cold loads can finish too quickly for valid meter integration, so keep their timing and energy coverage separate.
+
+Use `--plan` in place of `--execute` for a preview with no model calls. Add `--skip-cloud` to avoid paid API requests or `--skip-training` to omit training. To continue after interruption, add `--resume runs/research_followup_<run-id>` and use the same stage options. It keeps partial evidence and runs pending stages. The research record should still distinguish measured workstation energy, independently sourced cloud server estimates, account-level privacy evidence, and synthetic training feasibility.
+
+## Consumer browser study
+
+Use a regular signed-in chat for ChatGPT Free, ChatGPT Plus, Gemini Free and Gemini paid. Create separate Chrome or Edge profiles for your free and paid logins if that makes switching clearer. In each product, confirm the plan, note the default mode and any privacy settings, and start with a fresh regular chat. Keep the same browser version, workstation, and display and meter setup. Close unrelated tabs and apps and keep the Shelly reachable. If Ollama is running, unload active models. Start Ollama before the local condition, which loads GPT-OSS itself.
+
+Preview the frozen prompt order without sending a request.
+
+```powershell
+.\.venv\Scripts\python.exe src/run_browser_study.py --plan
+```
+
+After repeated Shelly timeouts, close the previous collector with **Ctrl+C** and check an idle trace before the next session. This opens no browser and sends no prompts. Browser runs use Shelly's persistent WebSocket RPC by default. On a fresh environment, install `requirements.txt` to get its client. Use `--meter-transport http` only if the device requires HTTP, and record the chosen transport when comparing sessions. [Shelly RPC channels](https://shelly-api-docs.shelly.cloud/gen2/General/RPCChannels/#websocket)
+
+```powershell
+.\.venv\Scripts\python.exe src/run_browser_study.py --meter-check
+```
+
+If coverage still fails, use a trusted local network where the PC and Shelly can reach each other reliably. The PC can stay on Ethernet when the Shelly uses Wi-Fi on the same local router. Update `SHELLY_IP` in `.env` if the plug's address changes. The check prints the saved trace location and whether the idle interval could be integrated.
+
+If the network still misses readings, try the **buffered Shelly pilot**. It installs a temporary script that samples the wattage on the plug, then downloads the trace and removes the script. It leaves relay, Wi-Fi and startup settings alone. Close the browser collector before running it and leave the PC idle during sampling. [Shelly scripting](https://shelly-api-docs.shelly.cloud/gen2/ComponentsAndServices/Script/) · [Device timer API](https://shelly-api-docs.shelly.cloud/gen2/Scripts/APIs/Timer/)
+
+```powershell
+.\.venv\Scripts\python.exe src/check_shelly_buffer.py --execute
+```
+
+Keep the printed `runs/shelly_buffer_*/` folder. After this pilot passes, test the browser collector's clock alignment with a second idle check.
+
+```powershell
+.\.venv\Scripts\python.exe src/run_browser_study.py --meter-check --meter-transport buffered
+```
+
+Use `--meter-transport buffered` on the browser commands if this check passes. Keep the same metering mode for all compared browser sessions. Buffered mode saves device samples and clock evidence as separate files in the run folder. It downloads samples in pages during the session and withholds energy when coverage or clock alignment is insufficient. Close the collector with **Ctrl+C** after it saves the session so the temporary script can be removed.
+
+If the pilot or collector reports that cleanup needs review, run `src/check_shelly_buffer.py --cleanup <printed-run-folder>` using the same Python command. It targets the named sampler on the device recorded in that folder.
+
+Start one collector at a time. Run each condition with `--session 1` and again with `--session 2` in a different collection period. A second day helps separate sessions and leaves the free plans time to reset. The counts are five conditions, two sessions each, and 16 submissions per session.
+
+```powershell
+.\.venv\Scripts\python.exe src/run_browser_study.py --execute --condition chatgpt-free --session 1
+```
+
+The other condition names are `chatgpt-plus`, `gemini-free`, `gemini-plus`, and `ollama`. Open the address printed in PowerShell in the study browser. Enter the browser version, the plan and displayed default mode, then start the two-minute idle measurement. For a cloud condition, switch to the ready chat tab and leave it idle. Submit the first prompt when the collector shows **Ready for the next submission**. If coverage or stability is poor, it tries the two-minute baseline once more and saves both traces. A timeout after a session starts is recorded in its power CSV. During collection, keep the saved prompts and timing and check their power coverage in the session report.
+
+1. Copy the current prompt from the collector. Open a **fresh regular chat** when instructed. The final two prompts belong to one thread. Paste the exact prompt in the provider's composer.
+2. Immediately before clicking Send, press **Ctrl+Alt+F8**. When the answer has finished appearing, press **Ctrl+Alt+F9**. For the Ollama condition, the collector's **Send local prompt** button sends the same prompt and displays the stream. Use the same timing shortcuts.
+3. Use the site's copy-response action and paste into the collector. Keep all text, line breaks and code fences. Select the outcome and note any displayed model fallback, refusal, rate limit or other interruption. Save and advance. The local response fills in automatically.
+4. The last saved attempt closes the trace and exports automatically. If the plan becomes unavailable, save the observed outcome and finish the partial session. Use **Ctrl+C** in PowerShell after the collector says it saved the session. Keep the printed `runs/browser_study_*/` folder. It contains `session_report.md`, `session.json`, `attempts.csv`, power CSVs and blind-review entries. These files are the export. Account-level chat data export is unnecessary for the synthetic responses.
+
+After buffered collection, build the combined report and shuffled model-blind quality packet. Select the buffered sessions so the earlier HTTP pilot stays available as separate evidence.
+
+```powershell
+.\.venv\Scripts\python.exe src/analyze_browser_study.py --meter-transport buffered
+```
+
+If a condition and session have two saved folders, select the intended ones with `--run <session-folder>` repeated for each approved folder. The report shows missing sessions, response outcomes, timing and energy coverage. Continuous traces include operator time between prompts. The separately marked windows are the request-level evidence.
+
+### Browser destination observation
+
+In a separate synthetic observation session for each consumer product and tier, load `tools/browser_domains` in a dedicated Chrome profile via `chrome://extensions` and **Load unpacked**. Use **Study domain snapshot** on the chat tab once before a synthetic prompt and once after completion. Keep both downloaded JSON files with the condition and capture date. Use the same page instance when comparing the snapshots. The extension stores hostnames and resource-entry counts. These are observations from the open document's Resource Timing buffer, so cached resources can appear and requests in background workers or unexposed browser activity may be absent. Keep this tool outside the metered benchmark. [Chrome extension setup](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world#load-unpacked) · [Resource Timing access](https://developer.mozilla.org/en-US/docs/Web/API/Performance/getEntriesByType)
+
+Signed-out access is a separate availability observation if the site offers it on this device. The measured free-tier conditions use signed-in accounts, with their own plan and privacy settings. [ChatGPT signed-out access](https://help.openai.com/en/articles/9125172-the-chatgpt-home-page) · [Gemini signed-out access](https://support.google.com/gemini/answer/13275745?co=GENIE.Platform%3DDesktop&hl=en)
 
 ## 1 Inspect existing code
 
@@ -273,4 +348,4 @@ python reports/generate_report.py
 
 These can perform hardware/API calls and are not unit tests. Some paths still contain the known bugs documented in the guide. Keep dashboard bound to localhost and stop it for controlled runs unless its overhead is intentionally included.
 
-Future planner/training commands must be documented only after implementation. No training CLI exists in the audited code.
+Use the unattended benchmark and follow-up commands above for current data collection. The training CLI uses `.venv-train` and is separate from the legacy runner.

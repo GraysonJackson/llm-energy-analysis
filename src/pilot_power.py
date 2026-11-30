@@ -7,6 +7,10 @@ from datetime import datetime, timezone
 from threading import Event, Thread
 
 
+class NoInitialReading(RuntimeError):
+    """The meter did not return the reading needed to start a window."""
+
+
 def integrate(samples, start, end, max_gap, min_interior=2):
     """Integrate inside the measured window, with interpolation only between valid samples."""
     inside = sum(start < stamp < end and watts is not None for stamp, watts in samples)
@@ -66,7 +70,7 @@ def record_window(monitor, path, action):
 
         first = sample()
         if samples[-1][1] is None:
-            raise RuntimeError('No initial Shelly reading. The workload was not started.')
+            raise NoInitialReading('No initial Shelly reading. The workload was not started.')
         worker = Thread(target=collect, args=(first,), daemon=True)
         worker.start()
         start = time.monotonic() - origin

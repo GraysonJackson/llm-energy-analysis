@@ -18,7 +18,7 @@ Grayson Jackson is the student researcher at the University of Arkansas at Littl
 | [Datasets and evaluation](docs/datasets_and_evaluation.md) | Data preparation, held-out splits, scoring and examples |
 | [Hardware and funding](docs/hardware_and_funding.md) | Existing equipment, AMD target, conditional allocations and purchasing decisions |
 | [SURF preparation](docs/surf_preparation.md) | Public-safe application status and outstanding decisions |
-| [Setup guide](docs/setup_guide.md) | Inspecting the scaffold and preparing a validated environment |
+| [Setup guide](docs/setup_guide.md) | Workstation setup, benchmark commands and saved reports |
 | [Legacy API reference](docs/api_documentation.md) | Existing interfaces, with corrections and limitations at the top |
 
 ## Research stages
@@ -31,7 +31,7 @@ Grayson Jackson is the student researcher at the University of Arkansas at Littl
 6. Investigate a small language model trained from scratch as an exploratory extension.
 7. Compare local latency, usage and quality with up to two cloud endpoints. Cloud server electricity remains an estimate or scenario.
 
-Training and the expanded experiment system are proposed work. The original RTX 3070 configuration is the historical baseline. The installed RTX 5060 Ti is the starting point for the first local pilot.
+The larger training and hardware experiments are proposed work. The original RTX 3070 setup is historical. The installed RTX 5060 Ti is the current measurement workstation.
 
 ## Hardware
 
@@ -40,27 +40,19 @@ Training and the expanded experiment system are proposed work. The original RTX 
 | GPU | NVIDIA GeForce RTX 5060 Ti, 16 GB |
 | CPU | Existing Ryzen 5 5600G, 6 cores and 12 threads. No CPU purchase. |
 | RAM | 32 GB |
-| Meter | Shelly smart plug installed. Web UI is reachable from the workstation network as reported by the researcher. Wattage is pending validation. |
+| Meter | Shelly smart plug installed and used for idle, local inference and cloud client measurements. |
 
 The [hardware record](docs/hardware_and_funding.md) distinguishes this workstation from earlier SURF funding scenarios. The [setup guide](docs/setup_guide.md#first-check-on-the-installed-workstation) has the first commands to run.
 
 ## Current implementation status
 
-The Python files are a starting scaffold. No validated benchmark results are committed. Before research collection:
+The current benchmark saves per-attempt outputs and native usage, workstation power traces, quality grades and budget records in local run folders. The five-model comparison has local and cloud observations across direct, receipt and agent tasks. A separate Ollama firewall check completed with Ethernet connected. Raw run artifacts are kept outside Git.
 
-- Collect continuous power samples during generation. The current local path starts/stops a session without sampling it.
-- Replace approximate local token counts with runtime-reported counts.
-- Verify model placement and confirm completion metadata from the configured Ollama client.
-- Calculate incremental energy using an explicit matched baseline.
-- Replace historical cloud prices and unsupported fixed energy factors with dated sources or unavailable values.
-- Preserve outputs/errors for quality review; current CSV exports discard important fields.
-- Select results by run manifest rather than independently selecting newest files.
-- Revise plots/report wording that implies measured cloud energy or predetermined privacy-energy conclusions.
-- Implement dataset splits, training, scoring, manifests, resume logic and the expanded matrix.
+The [remaining workstation checks](docs/setup_guide.md#run-the-remaining-workstation-checks) cover repeat measurements, cold and warm behavior, and bounded synthetic training. Cloud server electricity and account-level privacy and billing are separate evidence.
 
-The implementation guide describes the remaining fixes and verification.
+The [consumer browser study](docs/setup_guide.md#consumer-browser-study) compares free and paid browser experiences and a local Ollama browser condition with the same prompts and workstation meter.
 
-## Inspect the scaffold
+## Install benchmark dependencies
 
 From the repository root:
 
@@ -75,7 +67,7 @@ python -m pip install -r requirements.txt
 python -m compileall -q src reports
 ~~~
 
-Dependencies have broad minimum versions. Record a tested environment before research runs. These commands inspect the scaffold; they do not validate measurements. The checked-in `config.yaml` remains a legacy configuration with historical model IDs and unsupported energy assumptions. Read the setup guide before running hardware or cloud scripts.
+These commands install dependencies and check Python syntax. Follow the setup guide before collecting measurements or sending paid requests. The legacy runner and dashboard are kept for historical reference.
 
 ## Schedule and outputs
 

@@ -119,8 +119,8 @@ def repeat_panel(packets):
 
 
 @contextmanager
-def meter_lock():
-    path = local.ROOT / 'runs' / '.benchmark-day.lock'
+def meter_lock(filename='.benchmark-day.lock'):
+    path = local.ROOT / 'runs' / filename
     path.parent.mkdir(exist_ok=True)
     with path.open('a+b') as lock:
         if not lock.tell():
@@ -367,27 +367,30 @@ def refresh(folder):
     write_report(folder, manifest)
 
 
-def execute(folder, packets, config, keys, worker, resume, recovery=None):
+def execute(folder, packets, config, keys, worker, resume, recovery=None, target='all', seed=SEED, worker_error=None):
     path = folder / 'manifest.json'
-    conditions = [] if recovery else [('local', name) for name in config['ollama']['models']]
-    conditions.extend((name, cloud.PROVIDERS[name]['model']) for name in keys)
-    random.Random(SEED).shuffle(conditions)
+    conditions = [] if recovery or target == 'cloud' else [('local', name) for name in config['ollama']['models']]
+    if target != 'local':
+        conditions.extend((name, cloud.PROVIDERS[name]['model']) for name in keys)
+    random.Random(seed).shuffle(conditions)
     fingerprints = {name: [s['task_packet_sha256'], s['scoring_packet_sha256']] for name, s in packets.items()}
     if resume:
         manifest = read(path)
         if (manifest['fingerprints'] != fingerprints or manifest['worker_image_id'] != (worker.image if worker else None)
                 or manifest['conditions'] != [list(pair) for pair in conditions]
-                or manifest.get('recovery') != recovery or manifest['agent_protocol'] != AGENT_PROTOCOL):
+                or manifest.get('recovery') != recovery or manifest['agent_protocol'] != AGENT_PROTOCOL
+                or manifest['seed'] != seed or manifest.get('target', 'all') != target):
             raise ValueError('The saved campaign uses a different dataset, model list, protocol, or worker image')
     else:
         folder.mkdir(parents=True)
-        manifest = {'run_id': folder.name, 'status': 'running', 'seed': SEED, 'conditions': conditions,
+        manifest = {'run_id': folder.name, 'status': 'running', 'seed': seed, 'conditions': conditions, 'target': target,
                     'started_utc': local.utc_now(), 'direct_output_limit': local.OUTPUT_LIMIT,
                     'agent_output_limit': agent.OUTPUT_LIMIT, 'context_tokens': local.CONTEXT,
                     'agent_turn_limit': agent.TURN_LIMIT, 'agent_task_seconds': agent.TASK_SECONDS,
                     'settle_seconds': SETTLE, 'idle_seconds': 120, 'cloud_pricing_checked': cloud.PRICING_CHECKED,
                     'openai_data_sharing': 'enabled as reported by the researcher; verify the key project in the dashboard',
                     'agent_protocol': AGENT_PROTOCOL, 'worker_image_id': worker.image if worker else None,
+                    'worker_error': worker_error,
                     'recovery': recovery, 'fingerprints': fingerprints,
                     'grading_errors': {}, 'sections': {name: [{'id': f'block_{index}', 'model': model, 'provider': provider,
                        'condition': 'local' if provider == 'local' else 'cloud', 'status': 'pending'}
@@ -417,7 +420,7 @@ def execute(folder, packets, config, keys, worker, resume, recovery=None):
             for name in packets:
                 tasks = list(packets[name]['tasks'])
                 if name != 'calibration':
-                    random.Random(f'{SEED}/{name}').shuffle(tasks)
+                    random.Random(f'{seed}/{name}').shuffle(tasks)
                 for index, step in enumerate(manifest['sections'][name]):
                     provider = step['provider']
                     if step['status'] in ('running', 'failed', 'interrupted') and provider != 'local':
@@ -426,7 +429,9 @@ def execute(folder, packets, config, keys, worker, resume, recovery=None):
                         step.update(status='interrupted', reason='Partial files preserved; block was not replayed')
                     if step['status'] != 'pending':
                         continue
-                    if name == 'agent' and not manifest['sections']['calibration'][index].get('interface_passed'):
+                    if name in ('calibration', 'agent') and worker is None:
+                        step.update(status='skipped', reason=worker_error or 'Docker worker unavailable')
+                    elif name == 'agent' and not manifest['sections']['calibration'][index].get('interface_passed'):
                         step.update(status='skipped', reason='Agent interface did not pass calibration')
                     elif provider in disabled:
                         step.update(status='skipped', reason='Provider stopped after an ambiguous or failed block')
@@ -475,6 +480,10 @@ def main():
     mode.add_argument('--execute', action='store_true')
     mode.add_argument('--refresh', type=Path, help='Refresh a campaign report from saved grades without model or worker calls')
     parser.add_argument('--resume', type=Path, help='Continue pending blocks in the given campaign without replaying partial blocks')
+    parser.add_argument('--output', type=Path, help='Create a campaign in the specified new benchmark_day folder under runs')
+    parser.add_argument('--target', choices=('all', 'local', 'cloud'), default='all', help='Choose which models are measured')
+    parser.add_argument('--seed', type=int, default=SEED, help='Reproducible task and condition order')
+    parser.add_argument('--allow-missing-worker', action='store_true', help='Save direct and receipt measurements if Docker is unavailable')
     scope = parser.add_mutually_exclusive_group()
     scope.add_argument('--agent-only', action='store_true', help='Run new per-model calibration and agent blocks only')
     scope.add_argument('--recover-gemini', type=Path, help='Run only undispatched Gemini direct tasks and skipped receipts')
@@ -482,6 +491,10 @@ def main():
     args = parser.parse_args()
     if args.resume and not args.execute:
         parser.error('Use --resume only with --execute')
+    if args.output and (not args.execute or args.resume):
+        parser.error('Use --output only for a new --execute run')
+    if args.recover_gemini and args.target == 'local':
+        parser.error('Gemini recovery needs a cloud target')
     if args.refresh and (args.agent_only or args.recover_gemini or args.repeat_panel):
         parser.error('Choose a benchmark scope only with --plan or --execute')
     try:
@@ -509,27 +522,38 @@ def main():
                 print('Repeat panel: ' + ', '.join(packets['direct']['task_ids']))
             if recovery:
                 print('Gemini only; recorded and ambiguous attempts are excluded.')
-            elif 'agent' in packets:
-                print('Five models; one pass per section; the agent section requires successful per-model calibration.')
             else:
-                print('Five models; one measured pass per section.')
+                label = {'all': 'Local and cloud models', 'local': 'Local models only', 'cloud': 'Cloud providers only'}[args.target]
+                print(f'{label}; one measured pass per section; order seed {args.seed}.')
+                if 'agent' in packets:
+                    print('The agent section requires successful per-model calibration.')
             return 0
         worker = None
+        worker_error = None
         if 'calibration' in packets or 'agent' in packets:
-            worker = Worker()
-            worker.check()
+            try:
+                candidate = Worker()
+                candidate.check()
+                worker = candidate
+            except RECOVERABLE as exc:
+                if not args.allow_missing_worker:
+                    raise
+                worker_error = str(exc)
         env = dotenv_values(local.ROOT / '.env')
         keys = {name: (os.getenv(cfg['key_env']) or env.get(cfg['key_env']) or '').strip()
-                for name, cfg in cloud.PROVIDERS.items() if recovery is None or name == 'gemini'}
+                for name, cfg in cloud.PROVIDERS.items()
+                if args.target != 'local' and (recovery is None or name == 'gemini')}
         if any(not key or 'your-' in key for key in keys.values()):
             raise ValueError('Set OPENAI_API_KEY and GEMINI_API_KEY in .env before starting')
         config = yaml.safe_load((local.ROOT / 'config.yaml').read_text(encoding='utf-8'))
-        folder = args.resume.resolve() if args.resume else runs / datetime.now(timezone.utc).strftime('benchmark_day_%Y%m%dT%H%M%S_%fZ')
+        specified = args.resume or args.output
+        folder = specified.resolve() if specified else runs / datetime.now(timezone.utc).strftime('benchmark_day_%Y%m%dT%H%M%S_%fZ')
         if folder.parent != runs.resolve() or not folder.name.startswith('benchmark_day_'):
             raise ValueError('Resume requires a benchmark_day folder directly under runs')
         with meter_lock():
             print(f'Benchmark records: {folder}', flush=True)
-            status = execute(folder, packets, config, keys, worker, args.resume is not None, recovery)
+            status = execute(folder, packets, config, keys, worker, args.resume is not None, recovery, args.target, args.seed,
+                             worker_error)
         print(f'Benchmark status: {status}\nReport: {folder / "benchmark_report.md"}', flush=True)
         return 0 if status == 'complete' else 2
     except KeyboardInterrupt:

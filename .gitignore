@@ -71,6 +71,7 @@ tmp/
 
 # Expanded research records and model artifacts
 .venv/
+.venv-train/
 .env.*
 !.env.example
 runs/

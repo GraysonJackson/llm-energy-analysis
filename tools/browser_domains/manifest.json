@@ -1,0 +1,8 @@
+{
+  "manifest_version": 3,
+  "name": "Study domain snapshot",
+  "version": "1.0.0",
+  "description": "Save hostname counts from the selected synthetic study page.",
+  "permissions": ["activeTab", "scripting"],
+  "action": {"default_popup": "popup.html"}
+}

@@ -44,7 +44,7 @@ def persist(path, record):
 
 
 class LocalOllama:
-    def __init__(self, host, session):
+    def __init__(self, host, session, context=CONTEXT):
         address = urlsplit(host)
         if (address.scheme != 'http' or address.hostname not in ('localhost', '127.0.0.1', '::1')
                 or address.path not in ('', '/') or address.query or address.fragment
@@ -52,6 +52,7 @@ class LocalOllama:
             raise ValueError('The local pilot requires an HTTP loopback Ollama URL')
         self.host = host.rstrip('/')
         self.session = session
+        self.context = context
         self.session.trust_env = False
 
     def call(self, endpoint, body=None, timeout=10):
@@ -64,15 +65,15 @@ class LocalOllama:
     def run(self, model, prompt):
         return self.call('/api/generate', {
             'model': model, 'prompt': prompt, 'stream': False, 'keep_alive': KEEP_ALIVE, 'think': THINK,
-            'options': {'num_ctx': CONTEXT, 'num_predict': OUTPUT_LIMIT},
+            'options': {'num_ctx': self.context, 'num_predict': OUTPUT_LIMIT},
         }, timeout=DEADLINE)
 
     def placement(self, model):
         loaded = self.call('/api/ps')['models']
         if len(loaded) != 1 or (loaded[0].get('model') or loaded[0].get('name')) != model:
             raise RuntimeError(f'Expected {model} to be the only loaded model')
-        if loaded[0].get('context_length') != CONTEXT:
-            raise RuntimeError(f'Ollama did not report {CONTEXT} context tokens for {model}')
+        if loaded[0].get('context_length') != self.context:
+            raise RuntimeError(f'Ollama did not report {self.context} context tokens for {model}')
         return loaded[0]
 
     def unload(self, model):
@@ -114,14 +115,14 @@ def attempt(ollama, model, task, repeat, origin, log):
     return row['status']
 
 
-def baseline_drift_reason(idle):
+def baseline_drift_reason(idle, label='loaded-idle'):
     thirds = idle['third_means_watts']
     if len(thirds) != 3 or any(watts is None for watts in thirds):
-        return 'missing loaded-idle segment averages'
+        return f'missing {label} segment averages'
     spread = max(thirds) - min(thirds)
     limit = max(3.0, 0.05 * idle['mean_watts'])
     if spread > limit:
-        return f'loaded-idle thirds differ by {spread:.1f} W (pilot limit {limit:.1f} W)'
+        return f'{label} thirds differ by {spread:.1f} W (pilot limit {limit:.1f} W)'
     return None
 
 
